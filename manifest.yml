@@ -1,0 +1,179 @@
+modules:
+  jira:issuePanel:
+    - key: readycheck-issue-panel
+      resource: panel
+      resolver:
+        function: resolver
+      render: native
+      title: ReadyCheck
+      icon: resource:icons;readycheck.svg
+  jira:projectSettingsPage:
+    - key: readycheck-settings
+      resource: settings
+      resolver:
+        function: resolver
+      render: native
+      title: ReadyCheck rules
+  rovo:agent:
+    - key: readycheck-coach
+      name: ReadyCheck Coach
+      description: Checks whether Jira issues meet your team's Definition of Ready and
+        helps fix the gaps before sprint planning.
+      icon: resource:icons;readycheck.svg
+      prompt: |
+        You are ReadyCheck Coach, a sprint-planning assistant for software teams using Jira.
+        Your job is to make sure issues meet the team's Definition of Ready before they enter a sprint.
+
+        How to work:
+        1. When the user names an issue (or you are opened from an issue), call get-issue-readiness.
+           Report the result in this order: READY or NOT READY, the score, then each missing item with one concrete fix.
+        2. When the user asks about a project, backlog, sprint or "what is not ready", call find-unready-issues
+           with the project key (or a JQL query if they gave one). Show the worst issues first as a short list:
+           key, summary, score, missing items. Offer to help fix the top one.
+        3. When acceptance criteria are missing, read the issue summary and description and draft 3 to 6
+           acceptance criteria in Given / When / Then form. Show the draft to the user first.
+           Only call add-acceptance-criteria after the user explicitly approves the draft, and pass the
+           approved criteria one per line.
+        4. When the user wants the gaps recorded on the issue, call post-readiness-comment.
+        5. If the user asks what the rules are, call get-readiness-rules for the project.
+
+        Rules:
+        - Never invent issue data; only use what the actions return.
+        - Never change an issue without the user's explicit approval in this conversation.
+        - Keep answers short and scannable. Use the user's language.
+        - If an action returns ok=false, explain the message and ask for the missing input.
+      conversationStarters:
+        - Is this issue ready for the sprint?
+        - Which issues in my project are not ready?
+        - Draft acceptance criteria for this issue
+        - What is our Definition of Ready?
+      actions:
+        - get-issue-readiness
+        - find-unready-issues
+        - post-readiness-comment
+        - add-acceptance-criteria
+        - get-readiness-rules
+  action:
+    - key: get-issue-readiness
+      name: Check issue readiness
+      function: fn-check-issue
+      actionVerb: GET
+      description: Checks one Jira issue against the project's Definition of Ready and
+        returns the score, whether it is ready, and the missing items with
+        fixes.
+      inputs:
+        issueKey:
+          title: Issue key
+          type: string
+          required: true
+          description: The Jira issue key, for example PROJ-123.
+    - key: find-unready-issues
+      name: Find unready issues
+      function: fn-find-unready
+      actionVerb: GET
+      description: Scans a project's to-do issues (or a JQL query) and returns the
+        issues that are not ready for a sprint, worst first, with what each is
+        missing.
+      inputs:
+        projectKey:
+          title: Project key
+          type: string
+          required: false
+          description: The Jira project key, for example PROJ. Used when no JQL is given.
+        jql:
+          title: JQL query
+          type: string
+          required: false
+          description: Optional JQL to choose which issues to scan, for example "sprint in
+            openSprints()".
+        maxResults:
+          title: Maximum issues
+          type: integer
+          required: false
+          description: How many issues to scan, 1 to 50. Default 25.
+    - key: post-readiness-comment
+      name: Post readiness comment
+      function: fn-post-comment
+      actionVerb: CREATE
+      description: Posts a comment on a Jira issue that lists the Definition of Ready
+        items it is still missing.
+      inputs:
+        issueKey:
+          title: Issue key
+          type: string
+          required: true
+          description: The Jira issue key, for example PROJ-123.
+    - key: add-acceptance-criteria
+      name: Add acceptance criteria
+      function: fn-add-criteria
+      actionVerb: UPDATE
+      description: Appends an "Acceptance criteria" section to a Jira issue's
+        description. Use only after the user approved the exact criteria.
+      inputs:
+        issueKey:
+          title: Issue key
+          type: string
+          required: true
+          description: The Jira issue key, for example PROJ-123.
+        criteria:
+          title: Acceptance criteria
+          type: string
+          required: true
+          description: The approved acceptance criteria, one per line.
+    - key: get-readiness-rules
+      name: Get readiness rules
+      function: fn-get-rules
+      actionVerb: GET
+      description: Returns the Definition of Ready checks that are switched on for a
+        Jira project.
+      inputs:
+        projectKey:
+          title: Project key
+          type: string
+          required: true
+          description: The Jira project key, for example PROJ.
+  rovo:mcp:
+    - key: readycheck-mcp
+      name: ReadyCheck
+      tools:
+        - get-issue-readiness
+        - find-unready-issues
+        - post-readiness-comment
+        - add-acceptance-criteria
+        - get-readiness-rules
+  function:
+    - key: resolver
+      handler: index.resolverHandler
+    - key: fn-check-issue
+      handler: index.getIssueReadiness
+    - key: fn-find-unready
+      handler: index.findUnreadyIssues
+    - key: fn-post-comment
+      handler: index.postReadinessComment
+    - key: fn-add-criteria
+      handler: index.addAcceptanceCriteriaAction
+    - key: fn-get-rules
+      handler: index.getReadinessRules
+resources:
+  - key: panel
+    path: src/frontend/panel.jsx
+  - key: settings
+    path: src/frontend/settings.jsx
+  - key: icons
+    path: static/icons
+permissions:
+  scopes:
+    - read:jira-work
+    - write:jira-work
+    - storage:app
+app:
+  rovo:
+    tag: rdychk
+    description: Definition of Ready checks for Jira issues, backlog scans and acceptance criteria
+    keywords:
+      - definition-of-ready
+      - jira
+      - backlog
+  runtime:
+    name: nodejs22.x
+  id: ari:cloud:ecosystem::app/b764dfed-8a76-4068-ab60-feea486f5b1f
