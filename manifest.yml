@@ -141,7 +141,14 @@ modules:
         - post-readiness-comment
         - add-acceptance-criteria
         - get-readiness-rules
+  jira:workflowValidator:
+    - key: readycheck-ready-gate
+      name: 'ReadyCheck: only ready work can start'
+      description: Blocks the transition until the issue meets the project's Definition of Ready (ReadyCheck rules).
+      function: fn-ready-gate
   function:
+    - key: fn-ready-gate
+      handler: index.readyGate
     - key: resolver
       handler: index.resolverHandler
     - key: fn-check-issue

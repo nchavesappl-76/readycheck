@@ -2,7 +2,7 @@
 
 ReadyCheck stops half-written tickets from entering a sprint. It checks every Jira issue against your team's
 **Definition of Ready** (clear summary, real description, acceptance criteria, estimate, owner, epic link,
-no "TBD" placeholders), shows the result right on the issue, and gives you an AI coach in Rovo that finds
+no "TBD" placeholders, no open "is blocked by" links), shows the result right on the issue, and gives you an AI coach in Rovo that finds
 the unready issues in a backlog and helps fix them.
 
 ## What's inside
@@ -12,9 +12,10 @@ the unready issues in a backlog and helps fix them.
 | Project settings | `jira:projectSettingsPage` | Project admins switch checks on/off, set min description words, choose issue types to skip |
 | ReadyCheck Coach | `rovo:agent` | Checks an issue, scans a backlog worst-first, drafts Given/When/Then acceptance criteria and adds them **only after you approve** |
 | 5 actions | `action` | `get-issue-readiness`, `find-unready-issues`, `post-readiness-comment`, `add-acceptance-criteria`, `get-readiness-rules` |
+| Ready gate | `jira:workflowValidator` | Blocks a transition (e.g. To Do → In Progress) while the issue fails the project's checks; fails open if ReadyCheck errors |
 | MCP server | `rovo:mcp` | Exposes the same 5 tools to customer-built Rovo agents and external MCP clients |
 
-All Jira calls run **as the current user** (`api.asUser()`), so ReadyCheck never shows or changes anything the
+All Jira calls from the panel, settings page, Rovo agent and MCP tools run **as the current user** (`api.asUser()`), so ReadyCheck never shows or changes anything the
 user couldn't already see or edit. Settings live in Forge KVS storage. Nothing leaves Atlassian: no external
 egress, no third-party LLM (Rovo does the writing).
 
@@ -40,7 +41,7 @@ npm run smoke   # bundles the backend with Jira + storage mocked and calls every
 manifest.yml            modules, actions, agent prompt, scopes
 src/readiness.js        pure Definition-of-Ready rules (unit-tested)
 src/adf.js              Atlassian Document Format helpers
-src/jira.js             Jira REST v3 calls (asUser)
+src/jira.js             Jira REST v3 calls (asUser; the workflow gate reads as the app)
 src/config.js           per-project settings in Forge KVS
 src/service.js          shared logic for UI, actions and MCP
 src/index.js            resolver + action handlers
