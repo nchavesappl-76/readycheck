@@ -1,5 +1,5 @@
 import Resolver from '@forge/resolver';
-import { isIssueKey, isProjectKey, summarizeReport, CHECKS } from './readiness.js';
+import { isIssueKey, isProjectKey, summarizeReport, gateMessage, CHECKS } from './readiness.js';
 import { checkIssue, scanIssues, postReport, addAcceptanceCriteria } from './service.js';
 import { loadConfig, saveConfig } from './config.js';
 
@@ -105,4 +105,23 @@ export async function getReadinessRules(payload) {
       c.id === 'description' ? `Description with at least ${config.minDescriptionWords} words` : `${c.label}: ${c.hint}`);
     return { ok: true, projectKey, rules, skippedIssueTypes: config.ignoredIssueTypes };
   });
+}
+
+// ---------- Workflow validator: the Definition of Ready as a real gate ----------
+// A Jira admin adds "ReadyCheck: only ready work can start" to a transition (for example
+// To Do -> In Progress) in the workflow editor. The transition is refused while the issue
+// fails the project's enabled checks. Jira calls validators without a user session, so the
+// issue is read as the app. If ReadyCheck itself fails, it lets the transition through
+// rather than blocking the team's work.
+export async function readyGate(event) {
+  const key = event?.issue?.key;
+  if (!isIssueKey(key || '')) return { result: true };
+  try {
+    const r = await checkIssue(key, { asApp: true });
+    if (r.ignored || r.ready) return { result: true };
+    return { result: false, errorMessage: gateMessage(r) };
+  } catch (e) {
+    console.error(`ReadyCheck gate could not check ${key}: ${e.message}`);
+    return { result: true };
+  }
 }

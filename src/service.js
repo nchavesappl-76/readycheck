@@ -4,10 +4,10 @@ import { appendAcceptanceCriteria, buildReportComment } from './adf.js';
 import { getIssue, getStoryPointFieldIds, searchIssues, addComment, updateDescription } from './jira.js';
 import { loadConfig } from './config.js';
 
-export async function checkIssue(issueKey) {
-  const issue = await getIssue(issueKey.trim().toUpperCase());
+export async function checkIssue(issueKey, { asApp = false } = {}) {
+  const issue = await getIssue(issueKey.trim().toUpperCase(), { asApp });
   const config = await loadConfig(issue.fields?.project?.key);
-  return evaluateIssue(issue, config, await getStoryPointFieldIds());
+  return evaluateIssue(issue, config, await getStoryPointFieldIds({ asApp }));
 }
 
 export function defaultJql(projectKey) {

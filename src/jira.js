@@ -4,7 +4,7 @@ import api, { route } from '@forge/api';
 
 const BASE_FIELDS = [
   'summary', 'description', 'issuetype', 'assignee', 'parent', 'labels',
-  'components', 'duedate', 'timeoriginalestimate', 'status', 'project',
+  'components', 'duedate', 'timeoriginalestimate', 'status', 'project', 'issuelinks',
 ];
 
 let storyPointCache = null;
@@ -20,19 +20,21 @@ async function jiraJson(res) {
 }
 
 /** Ids of the custom fields that store story points on this site (names differ by project type). */
-export async function getStoryPointFieldIds() {
+export async function getStoryPointFieldIds({ asApp = false } = {}) {
   if (storyPointCache) return storyPointCache;
-  const fields = await jiraJson(await api.asUser().requestJira(route`/rest/api/3/field`));
+  const client = asApp ? api.asApp() : api.asUser();
+  const fields = await jiraJson(await client.requestJira(route`/rest/api/3/field`));
   storyPointCache = fields
     .filter((f) => /^story point(s| estimate)$/i.test(f.name || ''))
     .map((f) => f.id);
   return storyPointCache;
 }
 
-export async function getIssue(issueKey) {
-  const sp = await getStoryPointFieldIds();
+export async function getIssue(issueKey, { asApp = false } = {}) {
+  const sp = await getStoryPointFieldIds({ asApp });
   const fields = [...BASE_FIELDS, ...sp].join(',');
-  return jiraJson(await api.asUser().requestJira(route`/rest/api/3/issue/${issueKey}?fields=${fields}`));
+  const client = asApp ? api.asApp() : api.asUser();
+  return jiraJson(await client.requestJira(route`/rest/api/3/issue/${issueKey}?fields=${fields}`));
 }
 
 /** Enhanced JQL search (the /rest/api/3/search/jql endpoint). */

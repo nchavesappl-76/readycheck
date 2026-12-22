@@ -16,6 +16,8 @@ export const CHECKS = [
     hint: 'Link the issue to an epic or parent so it has a goal.' },
   { id: 'placeholders', label: 'No placeholders', defaultOn: true,
     hint: 'Remove placeholders such as TBD, TODO, ??? or lorem ipsum.' },
+  { id: 'blockers', label: 'No open blockers', defaultOn: true,
+    hint: 'Finish or unlink the issues that block this one.' },
   { id: 'labels', label: 'Labels or components', defaultOn: false,
     hint: 'Add at least one label or component.' },
   { id: 'dueDate', label: 'Due date', defaultOn: false,
@@ -49,6 +51,21 @@ const PLACEHOLDER_RE = /\b(TBD|TBC|TODO|FIXME|lorem ipsum)\b|\?\?\?/i;
 const AC_HEADING_RE = /acceptance criteria|criterios de aceptaci[oó]n|definition of done/i;
 const GWT_RE = /^\s*[-*•]?\s*(given|when|then|dado|cuando|entonces)\b/im;
 
+const BLOCKED_BY_RE = /blocked by|depends on/i;
+
+/**
+ * Keys of unfinished issues that block this one, read from Jira issue links
+ * ("is blocked by" / "depends on"). A blocker counts as open until its status category is Done.
+ */
+export function openBlockers(fields) {
+  const links = Array.isArray(fields?.issuelinks) ? fields.issuelinks : [];
+  return links
+    .filter((l) => l?.inwardIssue && BLOCKED_BY_RE.test(l?.type?.inward || ''))
+    .filter((l) => l.inwardIssue.fields?.status?.statusCategory?.key !== 'done')
+    .map((l) => l.inwardIssue.key)
+    .filter(Boolean);
+}
+
 const words = (s) => (s.trim().match(/\S+/g) || []).length;
 
 /**
@@ -66,6 +83,8 @@ export function evaluateIssue(issue, config = DEFAULT_CONFIG, storyPointFieldIds
   const hasPoints = storyPointFieldIds.some((id) => typeof f[id] === 'number' && f[id] > 0);
   const hasTime = typeof f.timeoriginalestimate === 'number' && f.timeoriginalestimate > 0;
 
+  const blockers = openBlockers(f);
+
   const results = {
     summary: words(summary) >= 4 && !PLACEHOLDER_RE.test(summary),
     description: words(descText) >= cfg.minDescriptionWords,
@@ -76,12 +95,13 @@ export function evaluateIssue(issue, config = DEFAULT_CONFIG, storyPointFieldIds
     placeholders: !PLACEHOLDER_RE.test(`${summary}\n${descText}`),
     labels: (Array.isArray(f.labels) && f.labels.length > 0) || (Array.isArray(f.components) && f.components.length > 0),
     dueDate: Boolean(f.duedate),
+    blockers: blockers.length === 0,
   };
 
   const checks = CHECKS.map((c) => ({
     id: c.id,
     label: c.id === 'description' ? `Description (${cfg.minDescriptionWords}+ words)` : c.label,
-    hint: c.hint,
+    hint: c.id === 'blockers' && blockers.length ? `Finish or unlink the issues that block this one: ${blockers.join(', ')}.` : c.hint,
     enabled: cfg.enabled[c.id],
     passed: results[c.id],
   }));
@@ -100,6 +120,7 @@ export function evaluateIssue(issue, config = DEFAULT_CONFIG, storyPointFieldIds
     passedCount: passed,
     totalCount: active.length,
     missing: active.filter((c) => !c.passed).map((c) => c.label),
+    openBlockers: blockers,
     checks,
   };
 }
@@ -129,4 +150,10 @@ export function splitCriteria(text) {
     .map((s) => s.replace(/^\s*([-*•]|\d+[.)])\s*/, '').trim())
     .filter((s) => s.length > 0)
     .slice(0, 20);
+}
+
+/** Message shown by the workflow validator when a transition is blocked. */
+export function gateMessage(r) {
+  const gaps = r.checks.filter((c) => c.enabled && !c.passed).map((c) => c.label).join(', ');
+  return `ReadyCheck: ${r.key} is not ready to start (${r.score}%, ${r.passedCount}/${r.totalCount} checks). Missing: ${gaps}. Open the ReadyCheck panel on the issue to see how to fix each one.`;
 }
