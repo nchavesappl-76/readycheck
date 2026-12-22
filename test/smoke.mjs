@@ -51,6 +51,19 @@ assert.equal(r.report.checks.find((c) => c.id === 'acceptance').passed, true);
 console.log('After adding criteria:', r.summaryText, '\n');
 
 r = await m.getReadinessRules({ projectKey: 'APP' });
-assert.equal(r.ok, true); assert.equal(r.rules.length, 7); console.log(r.rules.join(' | '));
+assert.equal(r.ok, true); assert.equal(r.rules.length, 8); console.log(r.rules.join(' | '));
 
+
+
+// Workflow validator (Definition of Ready as a gate)
+r = await m.readyGate({ issue: { key: 'APP-1' }, transition: { from: { id: '1' }, to: { id: '3' } } });
+assert.equal(r.result, false); assert.match(r.errorMessage, /APP-1 is not ready to start/); console.log('gate APP-1:', r.errorMessage, '\n');
+r = await m.readyGate({ issue: { key: 'APP-2' } });
+assert.equal(r.result, true); console.log('gate APP-2: allowed\n');
+r = await m.readyGate({ issue: { key: 'APP-404' } });
+assert.equal(r.result, true); console.log('gate APP-404: Jira error -> fails open (allowed)\n');
+db.issues['APP-2'].fields.issuelinks = [{ type: { inward: 'is blocked by', outward: 'blocks' }, inwardIssue: { key: 'APP-1', fields: { status: { statusCategory: { key: 'new' } } } } }];
+r = await m.readyGate({ issue: { key: 'APP-2' } });
+assert.equal(r.result, false); assert.match(r.errorMessage, /No open blockers/); console.log('gate APP-2 with open blocker:', r.errorMessage, '\n');
+console.log('Validator checks passed.');
 console.log('\nSMOKE TEST PASSED');
